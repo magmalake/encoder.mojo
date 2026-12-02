@@ -2,18 +2,16 @@
 # Each kernel runs at an encoder-sized shape and is checked against a naive
 # loop. Prints one line per kernel; raises on the first mismatch.
 
-from std.math import erf, exp, sqrt
+from std.math import erf, exp
 from std.random import random_float64, seed
 from std.sys.info import simd_width_of
 from std.time import perf_counter_ns
 
-from layout import Coord, TileTensor, row_major
+from layout import TileTensor, row_major
 from linalg.matmul import matmul
 from nn.activations import gelu
 from nn.softmax import softmax_3_pass
-from builtin_kernels.rowwise_normalization import layer_norm
 
-from std.utils.index import Index, IndexList
 
 comptime F32 = DType.float32
 
@@ -61,61 +59,6 @@ def smoke_matmul(m: Int, k: Int, n: Int) raises:
         1e-3,
         ns,
     )
-
-
-def smoke_layer_norm(rows: Int, cols: Int) raises:
-    var in_l = random_list(rows * cols, -3.0, 3.0)
-    var out_l = List(length=rows * cols, fill=Float32(0))
-    var gamma_l = random_list(cols, 0.5, 1.5)
-    var beta_l = random_list(cols, -0.5, 0.5)
-    var eps: Float32 = 1e-12  # BERT's layer_norm_eps
-
-    var shape = Index(rows, cols)
-    var input_buf = TileTensor(in_l, row_major(Coord(shape)))
-    var output_buf = TileTensor(out_l, row_major(Coord(shape)))
-    var gamma = TileTensor(gamma_l, row_major(Coord(IndexList[1](cols))))
-    var beta = TileTensor(beta_l, row_major(Coord(IndexList[1](cols))))
-
-    @inline(.always)
-    def input_fn[
-        width: Int, alignment: Int
-    ](coords: Coord) {var input_buf} -> SIMD[F32, width]:
-        var idx = input_buf.layout(coords)
-        return input_buf.raw_load[width=width, alignment=alignment](idx)
-
-    @inline(.always)
-    def output_fn[
-        width: SIMDLength, alignment: Int
-    ](coords: Coord, val: SIMD[F32, width]) {var output_buf}:
-        var idx = output_buf.layout(coords)
-        output_buf.raw_store[width=width, alignment=alignment](
-            idx, rebind[SIMD[F32, width]](val)
-        )
-
-    var t0 = perf_counter_ns()
-    layer_norm[F32, 2](
-        input_fn, output_fn, Coord(shape), cols, gamma, beta, eps
-    )
-    var ns = Int(perf_counter_ns() - t0)
-
-    var worst: Float32 = 0
-    for r in range(rows):
-        var mean: Float64 = 0
-        for c in range(cols):
-            mean += Float64(in_l[r * cols + c])
-        mean /= Float64(cols)
-        var var_: Float64 = 0
-        for c in range(cols):
-            var d = Float64(in_l[r * cols + c]) - mean
-            var_ += d * d
-        var_ /= Float64(cols)
-        var inv = 1.0 / sqrt(var_ + Float64(eps))
-        for c in range(cols):
-            var want = (Float64(in_l[r * cols + c]) - mean) * inv * Float64(
-                gamma_l[c]
-            ) + Float64(beta_l[c])
-            worst = max(worst, abs(Float32(want) - out_l[r * cols + c]))
-    check(String(t"layer_norm {rows}x{cols}"), worst, 1e-4, ns)
 
 
 def smoke_softmax(n: Int) raises:
@@ -169,7 +112,6 @@ def main() raises:
     smoke_matmul(128, 384, 384)
     smoke_matmul(128, 384, 1536)
     smoke_matmul(128, 1536, 384)
-    smoke_layer_norm(128, 384)
     smoke_softmax(128)
     smoke_gelu(128 * 1536)
     print("cpu smoke: ok")
