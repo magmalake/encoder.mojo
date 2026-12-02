@@ -118,8 +118,10 @@ What this means for the encoder:
 - **Pin exactly.** The tin is pinned to max-core 26.8.0.dev2026120205 and Mojo
   1.3.0.dev2026120205, the nightly every magmalake tin is on. max-core's entry
   points move between builds. On this one:
-  - `matmul` and `layer_norm` take no `target` parameter; it comes from the
-    `DeviceContext` passed in (none means CPU).
+  - `matmul` takes no `target` parameter; it comes from the `DeviceContext`
+    passed in (none means CPU).
+  - `builtin_kernels.rowwise_normalization.layer_norm` is gone (the graph
+    compiler generates that kernel now), so the CPU smoke test doesn't run it.
   - `softmax_2_pass` is gone, so the CPU smoke test runs `softmax_3_pass`.
   - `UnsafePointer` and the `alloc(count, alignment=)` form are gone from the
     stdlib.
