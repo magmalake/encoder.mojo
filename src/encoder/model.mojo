@@ -269,7 +269,7 @@ struct Bert(Movable):
             var ap = acc.unsafe_ptr()
             for i in range(n):
                 var q = (t0 + i) * 3 * h + hd * d
-                var mx = Float32.MIN
+                var mx = Float32.min
                 for j in range(n):
                     var k = (t0 + j) * 3 * h + h + hd * d
                     var dot = SIMD[DType.float32, W](0)
